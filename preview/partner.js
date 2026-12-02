@@ -5,7 +5,7 @@ let gifts=[],calendarRanges=[],loadVersion=0,gateVerified=false;
 const ids=['giftcards','detail','detailTitle','detailtext','detailMedia','authBox','authSignedIn','authMsg','authPin','authLogin','authLogout','intro','info','close','begin','closeDetail','addMoment','upload','daycount','monthtitle','grid','openCal','closeCal','prev','nextm','calendar','momentList','momentMsg','saveMoment','momentCaption','momentDate','momentFiles'];
 const ui=Object.fromEntries(ids.map(id=>[id,document.getElementById(id)]));
 function clearPrivate(){gateVerified=false;loadVersion++;detailVersion++;momentVersion++;if('mediaSession'in navigator)navigator.mediaSession.metadata=null;gifts=gifts.map(g=>({...g,state:'locked',title:'Da wartet etwas auf dich.',body:'',media:[]}));
-  ui.detail.classList.remove('show');ui.detailTitle.textContent='Da wartet etwas auf dich.';ui.detailtext.textContent='';ui.detailMedia.replaceChildren();ui.momentList.replaceChildren();closeMomentForm();ui.momentCaption.value='';ui.momentFiles.value='';renderGifts();authUI();}
+  ui.detail.classList.remove('show');ui.detailTitle.textContent='Da wartet etwas auf dich.';ui.detailtext.textContent='';ui.detailMedia.replaceChildren();ui.momentList.replaceChildren();closeMomentForm();ui.momentCaption.value='';ui.momentFiles.value='';renderGifts();renderHomeLinks();authUI();}
 partner.onclear=clearPrivate;
 // Remove the legacy session; a separate PIN session must never inherit admin credentials.
 localStorage.removeItem('10von100_access_token');localStorage.removeItem('10von100_refresh_token');
@@ -23,7 +23,7 @@ async function loadSurprises(){const version=++loadVersion;
     if(version!==loadVersion)return;
     calendarRanges=ranges;const visible=new Map(schedule.map(x=>[x.id,x]));for(const u of unlocked)visible.set(u.id,{...u,is_unlocked:true});
     const opened=new Map(unlocked.map(x=>[x.id,x]));gifts=[...visible.values()].map(x=>{const u=opened.get(x.id);return{id:x.id,calendarVisible:schedule.some(item=>item.id===x.id),date:berlinDate(new Date(x.unlock_at)),unlock_at:x.unlock_at,state:u?'open':'locked',title:u?.title||'Da wartet etwas auf dich.',body:u?.body||'',media:media.filter(m=>m.content_item_id===x.id)}}).sort((a,b)=>a.unlock_at.localeCompare(b.unlock_at));
-    renderGifts();cal();const available=gifts.some(g=>g.state==='open');document.querySelector('#next b').textContent=available?'FÜR DICH FREIGESCHALTET':'NÄCHSTE ÜBERRASCHUNG';const future=gifts.find(x=>new Date(x.unlock_at)>new Date());document.querySelector('#next small').textContent=available?'Deine Überraschung öffnen →':future?fmt(future.date):'Bald wartet hier etwas auf dich.';
+    renderGifts();cal();renderHomeLinks();
   }catch{if(version!==loadVersion)return;clearPrivate();ui.giftcards.textContent='Die Überraschungen sind gerade nicht erreichbar. Bitte mit Internetverbindung erneut versuchen.';}}
 ui.authLogin.onclick=async()=>{ui.authLogin.disabled=true;ui.authMsg.textContent='Anmeldung läuft …';const pin=ui.authPin.value;ui.authPin.value='';try{
   if(!/^[0-9]{4}$/.test(pin))throw Error('Bitte vier Ziffern eingeben.');
@@ -33,11 +33,12 @@ ui.authPin.onkeydown=e=>{if(e.key==='Enter')ui.authLogin.click()};
 ui.authLogout.onclick=async()=>{try{await partner.logout()}catch(e){ui.authMsg.textContent=e.message}await loadSurprises()};
 const fmt=d=>new Intl.DateTimeFormat('de-DE',{day:'2-digit',month:'long',year:'numeric'}).format(new Date(d+'T12:00:00'));
 function renderGifts(){const f=document.querySelector('.filters .active')?.dataset.filter||'all';ui.giftcards.replaceChildren();const items=gifts.filter(g=>f==='all'||g.state===f);if(!items.length){ui.giftcards.textContent='Hier wird bald etwas für dich warten. ♡';return;}
-  for(const g of items){const card=document.createElement('button');card.type='button';card.className='card '+(g.state==='open'?'opened':'');const tag=document.createElement('span');tag.className='tag';tag.textContent=g.state==='open'?'GEÖFFNET ♡':'NOCH VERSCHLOSSEN';const title=document.createElement('h3');title.textContent=g.title;const date=document.createElement('p');date.textContent=fmt(g.date);card.append(tag,title,date);card.onclick=()=>showGift(g);ui.giftcards.append(card);}}
+  for(const g of items){const card=document.createElement('button');card.type='button';card.dataset.giftId=g.id;card.className='card '+(g.state==='open'?'opened':'');const tag=document.createElement('span');tag.className='tag';tag.textContent=g.state==='open'?'GEÖFFNET ♡':'NOCH VERSCHLOSSEN';const title=document.createElement('h3');title.textContent=g.title;const date=document.createElement('p');date.textContent=fmt(g.date);card.append(tag,title,date);card.onclick=()=>showGift(g);ui.giftcards.append(card);}}
 document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.filters button').forEach(x=>x.classList.remove('active'));b.classList.add('active');renderGifts()});
 async function signedMedia(bucket,path){const data=await partner.request('/storage/v1/object/sign/'+bucket+'/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',body:JSON.stringify({expiresIn:120})});return AppCore.storageURL(data.signedURL);}
 let detailVersion=0;
 async function showGift(g){detailPanel.scrollTop=0;const version=++detailVersion;ui.detailMedia.replaceChildren();ui.detailTitle.textContent=g.state==='open'?g.title:'Da wartet etwas auf dich.';ui.detailtext.textContent=g.state==='open'?g.body:'Diese Karte ist noch verschlossen. Wenn ihre Zeit gekommen ist, öffnet sie sich hier wie ein kleiner digitaler Brief.';ui.detail.classList.add('show');if(g.state!=='open')return;
+  rememberOpened(g.id);
   for(const m of g.media.slice().sort((a,b)=>a.sort_order-b.sort_order)){let node;try{
     if(['image','video','audio'].includes(m.media_type)&&m.storage_path){const src=await signedMedia('content',m.storage_path);if(version!==detailVersion||!partner.read())return;node=document.createElement(m.media_type==='image'?'img':m.media_type);node.src=src;if(m.media_type==='image')node.alt=m.caption||'Erinnerung';else{node.controls=true;node.preload='metadata';node.playsInline=true;node.onplay=()=>{document.querySelectorAll('#detail audio,#detail video').forEach(other=>{if(other!==node)other.pause()});if('mediaSession'in navigator&&'MediaMetadata'in window){navigator.mediaSession.metadata=new MediaMetadata({title:g.title,artist:'10 / 100'});navigator.mediaSession.setActionHandler('play',()=>node.play());navigator.mediaSession.setActionHandler('pause',()=>node.pause())}};if(m.media_type==='video'){const key='10von100-video-'+m.id;node.onloadedmetadata=()=>{const position=Number(localStorage.getItem(key));if(position>0&&position<node.duration-2)node.currentTime=position};node.ontimeupdate=()=>localStorage.setItem(key,String(node.currentTime));node.onended=()=>localStorage.removeItem(key);}}}
     else if(m.media_type==='youtube'&&/^[\w-]{11}$/.test(m.youtube_video_id||'')){node=document.createElement('iframe');node.src='https://www.youtube-nocookie.com/embed/'+m.youtube_video_id;node.title='YouTube-Video';node.allowFullscreen=true;}
@@ -55,7 +56,58 @@ function cal(){ui.monthtitle.textContent=new Intl.DateTimeFormat('de-DE',{month:
   for(let i=0;i<(view.getDay()+6)%7;i++)ui.grid.append(document.createElement('div'));
   for(let day=1;day<=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();day++){const iso=[view.getFullYear(),String(view.getMonth()+1).padStart(2,'0'),String(day).padStart(2,'0')].join('-');const d=document.createElement('div');d.className='d';d.textContent=day;if(gifts.some(g=>g.calendarVisible&&g.date===iso)||calendarRanges.some(r=>r.start_date<=iso&&iso<=r.end_date))d.classList.add('event');if(iso===berlinDate(new Date()))d.classList.add('today');ui.grid.append(d);}}
 ui.openCal.onclick=()=>{cal();ui.calendar.classList.add('show')};ui.closeCal.onclick=()=>ui.calendar.classList.remove('show');ui.prev.onclick=()=>{view.setMonth(view.getMonth()-1);cal()};ui.nextm.onclick=()=>{view.setMonth(view.getMonth()+1);cal()};
-ui.next=document.getElementById('next');ui.next.setAttribute('role','button');ui.next.tabIndex=0;ui.next.onclick=()=>{const available=gifts.filter(g=>g.state==='open').sort((a,b)=>b.unlock_at.localeCompare(a.unlock_at))[0];if(available)showGift(available);else ui.openCal.click()};ui.next.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();ui.next.click()}};
+// Keep only viewed IDs on this device. Display text always comes from the current authorized response.
+const nextLink=document.getElementById('next');
+const lastLink=document.getElementById('lastGift');
+let historyKey='', readIds=[];
+function syncReadHistory(){
+  const user=gateVerified && partner.read()?.user?.id;
+  const key=user ? '10von100-viewed-'+user : '';
+  if(key===historyKey)return;
+  historyKey=key;
+  readIds=[];
+  if(!key)return;
+  try{
+    const saved=JSON.parse(localStorage.getItem(key));
+    if(Array.isArray(saved))readIds=saved.filter(id=>typeof id==='string');
+  }catch{}
+}
+function rememberOpened(id){
+  syncReadHistory();
+  if(!historyKey)return;
+  readIds=[id,...readIds.filter(previous=>previous!==id)];
+  try{localStorage.setItem(historyKey,JSON.stringify(readIds))}catch{}
+  renderHomeLinks();
+}
+function renderHomeLinks(){
+  syncReadHistory();
+  const openById=new Map(gifts.filter(g=>gateVerified && g.state==='open').map(g=>[g.id,g]));
+  const viewed=new Set(readIds);
+  const next=[...openById.values()].find(g=>!viewed.has(g.id)) || gifts.find(g=>g.state==='locked');
+  const last=openById.get(readIds.find(id=>openById.has(id)));
+  nextLink.querySelector('small').textContent=next?.state==='open' ? next.title : next ? fmt(next.date)+' · Noch verschlossen' : 'Hier wartet bald wieder etwas auf dich.';
+  nextLink.disabled=!gateVerified || !next;
+  nextLink.onclick=()=>visitFromHome(next);
+  lastLink.hidden=!last;
+  lastLink.querySelector('small').textContent=last?.title || '';
+  lastLink.onclick=()=>visitFromHome(last);
+}
+async function visitFromHome(gift){
+  if(!gift || !gateVerified || !partner.read())return;
+  if(gift.state==='locked' && Date.parse(gift.unlock_at)<=Date.now()){
+    await loadSurprises();
+    gift=gifts.find(current=>current.id===gift.id);
+    if(!gift || !gateVerified)return;
+  }
+  document.querySelector('.nav [data-p="foryou"]').click();
+  document.querySelector('.filters [data-filter="all"]').click();
+  const card=[...ui.giftcards.children].find(el=>el.dataset.giftId===gift.id);
+  if(!card)return;
+  card.focus({preventScroll:true});
+  card.scrollIntoView({block:'center',behavior:'instant'});
+  if(gift.state==='open')showGift(gift);
+}
+
 let momentVersion=0;
 async function loadMoments(){const version=++momentVersion;if(!partner.read()){ui.momentList.textContent='Melde dich hier mit deiner PIN an, um eure Erinnerungen zu sehen.';return;}
  try{const rows=await partner.request('/rest/v1/year_moments?select=id,caption,moment_date,created_by,moment_photos(id,storage_path)&order=moment_date.desc');if(version!==momentVersion||!partner.read())return;const collageAction=document.querySelector('.collageAction');if(collageAction)collageAction.hidden=!rows.some(row=>(row.moment_photos||[]).length);ui.momentList.replaceChildren();if(!rows.length)ui.momentList.textContent='Euer erster Moment wartet darauf, festgehalten zu werden. ♡';for(const row of rows){const article=document.createElement('article');article.className='card';const date=document.createElement('p');date.textContent=fmt(row.moment_date);const caption=document.createElement('p');caption.textContent=row.caption||'';article.append(date,caption);ui.momentList.append(article);
