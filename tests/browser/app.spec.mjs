@@ -210,3 +210,34 @@ test('non-calendar future preview stays locked and absent from calendar markers'
  expect(await page.evaluate(()=>gifts.find(g=>g.id==='hidden-calendar-preview').calendarVisible)).toBe(false);
  await card.click();await expect(page.locator('#detailtext')).toContainText('noch verschlossen');await expect(page.locator('#detailMedia')).toBeEmpty();
 });
+
+test('Home opens unread surprises, remembers actual views and targets the next locked card',async({page})=>{
+ await mock(page);
+ await page.goto('/');
+ await enter(page);
+ const next=page.locator('#next'),last=page.locator('#lastGift');
+ await expect(last).toBeHidden();
+ await expect(next).toContainText('Freigeschaltet');
+ await next.click();
+ await expect(page.locator('#foryou')).toBeVisible();
+ await expect(page.locator('#detailTitle')).toHaveText('Freigeschaltet ♡');
+ await page.locator('#closeDetail').click();
+ await page.locator('.filters [data-filter="open"]').click();
+ const home=page.locator('.nav [data-p="home"]');
+ await home.click();
+ await expect(last).toContainText('Freigeschaltet');
+ await expect(next).toContainText('Noch verschlossen');
+ expect(await page.locator('#openCal').evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('#privateNav').getBoundingClientRect().top)).toBe(true);
+ await next.click();
+ await expect(page.locator('#giftcards [data-gift-id="future"]')).toBeFocused();
+ await expect(page.locator('#calendar')).not.toHaveClass(/show/);
+ await expect(page.locator('#detail')).not.toHaveClass(/show/);
+ await page.reload();
+ await expect(last).toBeVisible();
+ await last.click();
+ await expect(page.locator('#detailTitle')).toHaveText('Freigeschaltet ♡');
+ await page.locator('#closeDetail').click();
+ await home.click();
+ await page.locator('#openCal').click();
+ await expect(page.locator('#calendar')).toHaveClass(/show/);
+});
