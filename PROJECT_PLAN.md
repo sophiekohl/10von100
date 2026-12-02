@@ -378,4 +378,4 @@ Verbindlicher aktueller Stand; ältere Abschnitte dokumentieren die damaligen Zw
 
 ## Startseite · 02.12.2026 · PR #34
 - [x] Direktnavigation und gerätebezogener Leseverlauf umgesetzt und zusammengeführt. Home-Test und neue Navigationsregression mit synthetischen Beiträgen in mobilem Chromium und WebKit lokal bestanden; 31 Unit-Tests erfolgreich.
-- [ ] Pages-Auslieferung bestätigen. Zum Zeitpunkt der Kontrolle ist noch die vorige Version online. GitHub meldet einen Vorfall bei Webhooks und Actions. Zwei lokale Studio-ZIP-Download-Tests wurden beim Speichern abgebrochen; dies betrifft einen separaten Ablauf.
+- [x] Pages-Auslieferung anhand der Live-Dateien index.html, partner.js und sw.js per SHA-256 bestätigt. Zwei lokale Studio-ZIP-Download-Tests wurden beim Speichern abgebrochen; dies betrifft einen separaten Ablauf.
