@@ -374,3 +374,8 @@ Verbindlicher aktueller Stand; ältere Abschnitte dokumentieren die damaligen Zw
 - [x] Studio und Offline-Prüfer verarbeiten Archive über 150 MiB. Synthetische 162-MiB-Sicherungen über den Studio-Download in mobilem WebKit und Chromium gespeichert und mit ZIP-Inventar und Prüfsummen geprüft. PR-Prüfungen 46056627178 und 46056627191 erfolgreich.
 - [x] Pages-Lauf 46056896640 erfolgreich. Ausgelieferte Studio-Seite und Exportcode stimmen bytegenau mit der geprüften Fassung überein.
 - [ ] Aktuelle private Sicherung auf Sophies Gerät herunterladen und öffnen.
+
+
+## Startseite · 02.12.2026 · PR #34
+- [x] Direktnavigation und gerätebezogener Leseverlauf umgesetzt und zusammengeführt. Home-Test und neue Navigationsregression mit synthetischen Beiträgen in mobilem Chromium und WebKit lokal bestanden; 31 Unit-Tests erfolgreich.
+- [ ] Pages-Auslieferung bestätigen. Zum Zeitpunkt der Kontrolle ist noch die vorige Version online. GitHub meldet einen Vorfall bei Webhooks und Actions. Zwei lokale Studio-ZIP-Download-Tests wurden beim Speichern abgebrochen; dies betrifft einen separaten Ablauf.
