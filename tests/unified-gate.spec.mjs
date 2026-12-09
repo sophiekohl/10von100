@@ -86,6 +86,20 @@ test('media frames and scroll hint respond to actual overflow and reading positi
  const frame=await page.locator('#detailMedia .mediaBlock').evaluate(n=>({border:getComputedStyle(n).borderTopWidth,shadow:getComputedStyle(n).boxShadow}));expect(frame.border).toBe('1px');expect(frame.shadow).not.toBe('none');
  await page.evaluate(()=>{document.getElementById('detailMedia').style.height='2000px';updateDetailCue()});await expect(page.locator('.detailScrollCue')).toBeVisible();
  await page.evaluate(()=>{const panel=document.querySelector('#detail .panel');panel.scrollTop=panel.scrollHeight;panel.dispatchEvent(new Event('scroll'))});await expect(page.locator('.detailScrollCue')).toBeHidden();
+ const panel=page.locator('#detail .panel'),close=page.locator('#closeDetail');
+ const closeReachable=()=>close.evaluate(el=>{
+   const rect=el.getBoundingClientRect();
+   return document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===el;
+ });
+ expect(await panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(200);
+ expect(await closeReachable()).toBe(true);
+ await panel.evaluate(el=>el.scrollBy(0,-150));
+ const scrolledBack=await panel.evaluate(el=>el.scrollTop<el.scrollHeight-el.clientHeight-100);
+ expect(scrolledBack).toBe(true);
+ await close.tap();
+ await expect(page.locator('#detail')).toBeHidden();
+ await page.locator('#giftcards .card.opened').first().click();
+ expect(await panel.evaluate(el=>el.scrollTop)).toBe(0);
  await page.evaluate(()=>{document.getElementById('detailMedia').replaceChildren();document.getElementById('detailMedia').style.height='12px';const panel=document.querySelector('#detail .panel');panel.scrollTop=0;updateDetailCue()});await expect(page.locator('.detailScrollCue')).toBeHidden();
  await page.locator('#closeDetail').click();await expect(page.locator('.detailScrollCue')).toBeHidden();
 });
