@@ -81,11 +81,40 @@ test('new moment form opens above a long feed, remains editable and closes after
  await expect(page.locator('#momentMsg')).toContainText('Erinnerung gespeichert');await expect(page.locator('#upload')).toBeHidden();await expect(page.locator('#addMoment')).toHaveAttribute('aria-expanded','false');await expect(page.locator('#momentList')).toContainText('Neuer Moment trotz langer Liste');
 });
 
-test('media frames and scroll hint respond to actual overflow and reading position',async({page})=>{
+test('media frames and scroll hint respond to actual overflow and reading position',async({page,browserName})=>{
  await mock(page);await page.goto('/');await enter(page);await page.getByRole('button',{name:'Für dich',exact:true}).click();await page.getByRole('button',{name:/GEÖFFNET/}).click();await expect(page.locator('#detailMedia img')).toBeVisible();
  const frame=await page.locator('#detailMedia .mediaBlock').evaluate(n=>({border:getComputedStyle(n).borderTopWidth,shadow:getComputedStyle(n).boxShadow}));expect(frame.border).toBe('1px');expect(frame.shadow).not.toBe('none');
  await page.evaluate(()=>{document.getElementById('detailMedia').style.height='2000px';updateDetailCue()});await expect(page.locator('.detailScrollCue')).toBeVisible();
  await page.evaluate(()=>{const panel=document.querySelector('#detail .panel');panel.scrollTop=panel.scrollHeight;panel.dispatchEvent(new Event('scroll'))});await expect(page.locator('.detailScrollCue')).toBeHidden();
+ const panel=page.locator('#detail .panel'),close=page.locator('#closeDetail');
+ const closeReachable=()=>close.evaluate(el=>{
+   const rect=el.getBoundingClientRect();
+   return document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===el;
+ });
+ expect(await panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(200);
+ expect(await closeReachable()).toBe(true);
+ if(browserName==='chromium'){
+   const touch=await page.context().newCDPSession(page);
+   const area=await panel.boundingBox();
+   const x=area.x+area.width/2,y=area.y+80;
+   await panel.evaluate(el=>{
+     window.detailSwipeEnded=new Promise(resolve=>el.addEventListener('scrollend',()=>resolve(),{once:true}));
+   });
+   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+   for(const dy of [40,80,120,160,200]){
+     await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+dy}]});
+   }
+   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   await touch.detach();
+   await page.evaluate(()=>window.detailSwipeEnded);
+ }else{
+   await panel.evaluate(el=>el.scrollBy(0,-150));
+ }
+ await expect.poll(()=>panel.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop)).toBeGreaterThan(100);
+ await close.tap();
+ await expect(page.locator('#detail')).toBeHidden();
+ await page.locator('#giftcards .card.opened').first().click();
+ expect(await panel.evaluate(el=>el.scrollTop)).toBe(0);
  await page.evaluate(()=>{document.getElementById('detailMedia').replaceChildren();document.getElementById('detailMedia').style.height='12px';const panel=document.querySelector('#detail .panel');panel.scrollTop=0;updateDetailCue()});await expect(page.locator('.detailScrollCue')).toBeHidden();
  await page.locator('#closeDetail').click();await expect(page.locator('.detailScrollCue')).toBeHidden();
 });
