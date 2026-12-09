@@ -97,12 +97,16 @@ test('media frames and scroll hint respond to actual overflow and reading positi
    const touch=await page.context().newCDPSession(page);
    const area=await panel.boundingBox();
    const x=area.x+area.width/2,y=area.y+80;
+   await panel.evaluate(el=>{
+     window.detailSwipeEnded=new Promise(resolve=>el.addEventListener('scrollend',()=>resolve(),{once:true}));
+   });
    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
    for(const dy of [40,80,120,160,200]){
      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+dy}]});
    }
    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
    await touch.detach();
+   await page.evaluate(()=>window.detailSwipeEnded);
  }else{
    await panel.evaluate(el=>el.scrollBy(0,-150));
  }
