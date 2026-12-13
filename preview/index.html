@@ -81,6 +81,15 @@ body{color:var(--ink)}
   overflow-y:auto;overscroll-behavior-y:contain;border-radius:0;padding-top:0;
 }
 html:has(#detail.show),body:has(#detail.show) {overflow:hidden;overscroll-behavior:none}
+
+.photoSlot {position:relative}
+.photoSlot > span {position:absolute;inset:0;display:grid;place-items:center;font-size:14px}
+.photoSlot > span button {background:#fffaf3;color:#651b2a;border:1px solid #d5beb8;border-radius:12px;padding:12px;min-height:44px}
+#detailMedia .photoSlot img, #momentList .photoSlot img {
+  display:block;width:100%;height:min(60svh,520px);margin:0;
+  object-fit:contain;object-position:center;image-orientation:from-image;
+}
+#momentList .photoSlot {margin-top:12px}
 </style></head><body><p style="margin:12px 20px;color:#641d2b;font-size:14px">Testversion · Bitte vorerst nur Testinhalte verwenden.</p><div class="app" id="privateApp" hidden><header class="top"><div class="brand">10 / 100</div><button class="ib" id="info">i</button></header>
 <section id="home" class="page on"><div class="hero" id="progress"><figure class="homePortrait"><img src="wedding.jpg" alt="Unser Hochzeitstag am Strand" style="display:block;width:100%;height:clamp(90px,calc(100dvh - 430px),200px);object-fit:contain;border-radius:16px"><figcaption><h1>Für uns.<br>Für immer.</h1><div class="day" id="daycount"></div></figcaption></figure></div><div class="homeLinks"><button type="button" class="next" id="next" disabled><span class="homeLabel"><b>Als Nächstes</b><small>Wird geladen …</small></span><span class="arrow" aria-hidden="true">›</span></button><button type="button" class="next" id="lastGift" hidden><span class="homeLabel"><b>Zuletzt geöffnet</b><small></small></span><span class="arrow" aria-hidden="true">›</span></button></div><button class="calbtn" id="openCal">Jahreskalender →</button></section>
 <section id="foryou" class="page"><div id="authBox" class="authbox"><h2>Nur für uns zwei ♡</h2><p>Deine vierstellige PIN öffnet unsere freigeschalteten Briefe und Erinnerungen.</p><label for="authPin">Deine PIN</label><input id="authPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="Vier Ziffern"><button id="authLogin">Öffnen ♡</button><p id="authMsg" role="status" aria-live="polite"></p><p><a href="studio/">Zum Admin-Studio</a></p></div><div id="authSignedIn" class="authbox" hidden><p>Privat angemeldet ♡</p><button id="authLogout" class="secondary">Abmelden</button></div><div class="ey">Alles an einem Ort</div><h1>Für dich.</h1><p class="sectionLead">Kleine Briefe. Große Gefühle.</p><div class="filters"><button class="active" data-filter="all">Alle</button><button data-filter="locked">Noch verschlossen</button><button data-filter="open">Geöffnet</button></div><div class="cards" id="giftcards"></div></section>
