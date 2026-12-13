@@ -384,3 +384,9 @@ Verbindlicher aktueller Stand; ältere Abschnitte dokumentieren die damaligen Zw
 ## Scrollen in der Überraschungsansicht · 09.12.2026 · PR #35
 - [x] Eigenständige Kopfzeile mit Schließen-Taste und ein Scrollbereich für Text und Medien. Mobile Tests für Zurückscrollen, Schließen aus der Leseposition und erneutes Öffnen am Anfang. App- und Vorschauprüfungen erfolgreich (48274196179, 48274196124). Veröffentlichung der HTML- und JS-Änderungen per Prüfsumme bestätigt.
 - [ ] Gegenprobe auf dem betroffenen iPhone.
+
+
+## Fotos beim ersten Öffnen · 13.12.2026 · PR #36
+- [x] Stabile Bildfläche in Überraschungen und Momenten, vollständige Dekodierung vor Anzeige, automatischer zweiter Versuch und manuelles Nachladen. Das erste Beitragsfoto erhält Vorrang, weitere Bilder laden in der Nähe des sichtbaren Bereichs.
+- [x] 68 mobile Browsertests der App und 32 der Vorschau bestanden, darunter verzögertes Hochformat-JPEG und defekte erste Antwort (49084004302, 49084004319). Pages 49084204902 erfolgreich. Prüfsummen von index.html, partner.js und sw.js live bestätigt.
+- [ ] Erster Aufruf des betroffenen Beitrags auf dem tatsächlichen iPhone.
