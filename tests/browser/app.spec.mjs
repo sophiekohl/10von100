@@ -4,7 +4,7 @@ const session={access_token:'partner-token',refresh_token:'refresh-token',expire
 async function mock(page,{admin=false,uploadFailure=false}={}){await page.clock.install({time:new Date('2026-11-05T12:00:00Z')});
   const calls=[],moments=[],items=[];
  await page.addInitScript(()=>localStorage.setItem('introSeen','1'));
- await page.route('https://estgcmkrlcrwwcrphvsy.supabase.co/**',async route=>{const r=route.request(),url=new URL(r.url()),p=url.pathname,b=r.postDataJSON?.bind(r);let body;try{body=b()}catch{}if (r.method()==='GET' && p.includes('/object/sign/')) return route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1kAAAAASUVORK5CYII=','base64')});
+ await page.route('https://estgcmkrlcrwwcrphvsy.supabase.co/**',async route=>{const r=route.request(),url=new URL(r.url()),p=url.pathname,b=r.postDataJSON?.bind(r);let body;try{body=b()}catch{}if (r.method()==='GET' && p.includes('/object/sign/')) return route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=','base64')});
       calls.push({p,method:r.method(),body,auth:r.headers().authorization});let result=[];
  if(p.endsWith('/partner-pin'))result=session;
  else if(p.endsWith('public_surprise_schedule'))result=[{id,unlock_at:'2020-01-01T09:00:00Z',is_unlocked:true},{id:'future',unlock_at:'2099-01-18T23:00:00Z',is_unlocked:false}];
@@ -269,4 +269,48 @@ test('Home opens unread surprises, remembers actual views and targets the next l
  await home.click();
  await page.locator('#openCal').click();
  await expect(page.locator('#calendar')).toHaveClass(/show/);
+});
+
+test('first opening reserves space until a slow portrait is decoded',async({page})=>{
+ await mock(page);
+ const portrait=await page.evaluate(()=>{
+   const canvas=document.createElement('canvas');
+   canvas.width=2160;canvas.height=4608;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='purple';ctx.fillRect(0,0,2160,2304);
+   ctx.fillStyle='gold';ctx.fillRect(0,2304,2160,2304);
+   return canvas.toDataURL('image/jpeg').split(',')[1];
+ });
+ let release;
+ const wait=new Promise(resolve=>{release=resolve});
+ await page.route('**/object/sign/content/test.png*',async route=>{
+   await wait;
+   await route.fulfill({contentType:'image/jpeg',body:Buffer.from(portrait,'base64')});
+ });
+ await page.goto('/');await enter(page);
+ await page.getByRole('button',{name:'Für dich',exact:true}).click();
+ await page.getByRole('button',{name:/GEÖFFNET/}).click();
+ const slot=page.locator('#detailMedia .photoSlot'),img=slot.locator('img');
+ await expect(slot).toContainText('Foto wird geladen');
+ await expect(img).toBeHidden();
+ const before=await slot.boundingBox();
+ expect(before.height).toBeGreaterThan(200);
+ release();
+ await expect(img).toBeVisible();
+ await expect(img).toHaveCSS('object-fit','contain');
+ expect(await img.evaluate(n=>[n.naturalWidth,n.naturalHeight])).toEqual([2160,4608]);
+ expect(await slot.boundingBox()).toEqual(before);
+ await page.locator('#closeDetail').click();
+ await expect(page.locator('#detailMedia')).toBeEmpty();
+});
+
+test('photo recovers from a broken response without reopening',async({page})=>{
+ await mock(page);
+ await page.route('**/object/sign/content/test.png*',route=>route.fulfill({contentType:'image/png',body:'incomplete'}),{times:1});
+ await page.goto('/');await enter(page);
+ await page.getByRole('button',{name:'Für dich',exact:true}).click();
+ await page.getByRole('button',{name:/GEÖFFNET/}).click();
+ const img=page.locator('#detailMedia img');
+ await expect(img).toBeVisible();
+ expect(await img.evaluate(n=>n.naturalWidth)).toBe(1);
 });

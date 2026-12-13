@@ -10,7 +10,7 @@ let gifts=[],calendarRanges=[],loadVersion=0,gateVerified=false;
 const ids=['giftcards','detail','detailTitle','detailtext','detailMedia','authBox','authSignedIn','authMsg','authPin','authLogin','authLogout','intro','info','close','begin','closeDetail','addMoment','upload','daycount','monthtitle','grid','openCal','closeCal','prev','nextm','calendar','momentList','momentMsg','saveMoment','momentCaption','momentDate','momentFiles'];
 const ui=Object.fromEntries(ids.map(id=>[id,document.getElementById(id)]));
 function stopDetailMedia(){for(const node of ui.detailMedia.querySelectorAll('audio,video')){node.pause();node.onplay=null;node.ontimeupdate=null;node.onloadedmetadata=null;node.removeAttribute('src');node.load()}if('mediaSession'in navigator){navigator.mediaSession.metadata=null;for(const action of ['play','pause'])navigator.mediaSession.setActionHandler(action,null)}}
-function clearPrivate(){stopDetailMedia();gateVerified=false;loadVersion++;detailVersion++;momentVersion++;if('mediaSession'in navigator)navigator.mediaSession.metadata=null;gifts=gifts.map(g=>({...g,state:'locked',title:'Da wartet etwas auf dich.',body:'',media:[]}));
+function clearPrivate(){detailPhotos.reset();momentPhotos.reset();stopDetailMedia();gateVerified=false;loadVersion++;detailVersion++;momentVersion++;if('mediaSession'in navigator)navigator.mediaSession.metadata=null;gifts=gifts.map(g=>({...g,state:'locked',title:'Da wartet etwas auf dich.',body:'',media:[]}));
   ui.detail.classList.remove('show');ui.detailTitle.textContent='Da wartet etwas auf dich.';ui.detailtext.textContent='';ui.detailMedia.replaceChildren();ui.momentList.replaceChildren();closeMomentForm();ui.momentCaption.value='';ui.momentFiles.value='';renderGifts();renderHomeLinks();authUI();}
 partner.onclear=clearPrivate;
 // Remove the legacy session; a separate PIN session must never inherit admin credentials.
@@ -44,17 +44,78 @@ function renderGifts(){const f=document.querySelector('.filters .active')?.datas
   for(const g of items){const card=document.createElement('button');card.type='button';card.dataset.giftId=g.id;card.className='card '+(g.state==='open'?'opened':'');const tag=document.createElement('span');tag.className='tag';tag.textContent=g.state==='open'?'GEÖFFNET ♡':'NOCH VERSCHLOSSEN';const title=document.createElement('h3');title.textContent=g.title;const date=document.createElement('p');date.textContent=fmt(g.date);card.append(tag,title,date);card.onclick=()=>showGift(g);ui.giftcards.append(card);}}
 document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.filters button').forEach(x=>x.classList.remove('active'));b.classList.add('active');renderGifts()});
 async function signedMedia(bucket,path){const data=await partner.request('/storage/v1/object/sign/'+bucket+'/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',body:JSON.stringify({expiresIn:120})});return AppCore.storageURL(data.signedURL);}
+// Reserve space before requesting a short-lived URL. Only decode nearby photos.
+function photoQueue() {
+  const jobs = new WeakMap();
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      observer.unobserve(entry.target);
+      jobs.get(entry.target)?.();
+      jobs.delete(entry.target);
+    }
+  }, {rootMargin:'650px 0px'});
+  return {
+    reset(){ observer.disconnect(); },
+    add(frame, bucket, path, alt, current, priority=false) {
+      frame.classList.add('photoSlot');
+      const img = new Image();
+      img.alt = alt;
+      img.decoding = 'async';
+      if (priority) img.fetchPriority = 'high';
+      img.style.visibility = 'hidden';
+      const status = document.createElement('span');
+      status.textContent = 'Foto wird geladen …';
+      frame.append(img, status);
+      const active = () => frame.isConnected && current() && partner.read();
+      async function load() {
+        for (let attempt=0; attempt<2 && active(); attempt++) {
+          try {
+            const url = await signedMedia(bucket, path);
+            if (!active()) return;
+            img.src = url;
+            await img.decode();
+            if (!active()) return;
+            img.style.visibility = 'visible';
+            status.remove();
+            return;
+          } catch {
+            if (!active()) return;
+            img.removeAttribute('src');
+          }
+        }
+        if (!active()) return;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = 'Foto erneut laden';
+        retry.onclick = () => { status.textContent = 'Foto wird geladen …'; load(); };
+        status.replaceChildren(retry);
+      }
+      if (priority) load();
+      else { jobs.set(frame, load); observer.observe(frame); }
+    }
+  };
+}
+const detailPhotos = photoQueue(), momentPhotos = photoQueue();
 let detailVersion=0;
-async function showGift(g){const version=++detailVersion;ui.detailMedia.replaceChildren();ui.detailTitle.textContent=g.state==='open'?g.title:'Da wartet etwas auf dich.';ui.detailtext.textContent=g.state==='open'?g.body:'Diese Karte ist noch verschlossen. Wenn ihre Zeit gekommen ist, öffnet sie sich hier wie ein kleiner digitaler Brief.';ui.detail.classList.add('show');detailPanel.scrollTop=0;ui.closeDetail.focus({preventScroll:true});if(g.state!=='open')return;
+async function showGift(g){detailPhotos.reset();let firstPhoto=true;const version=++detailVersion;ui.detailMedia.replaceChildren();ui.detailTitle.textContent=g.state==='open'?g.title:'Da wartet etwas auf dich.';ui.detailtext.textContent=g.state==='open'?g.body:'Diese Karte ist noch verschlossen. Wenn ihre Zeit gekommen ist, öffnet sie sich hier wie ein kleiner digitaler Brief.';ui.detail.classList.add('show');detailPanel.scrollTop=0;ui.closeDetail.focus({preventScroll:true});if(g.state!=='open')return;
   rememberOpened(g.id);
   for(const m of g.media.slice().sort((a,b)=>a.sort_order-b.sort_order)){let node;try{
-    if(['image','video','audio'].includes(m.media_type)&&m.storage_path){const src=await signedMedia('content',m.storage_path);if(version!==detailVersion||!partner.read())return;node=document.createElement(m.media_type==='image'?'img':m.media_type);node.src=src;if(m.media_type==='image')node.alt=m.caption||'Erinnerung';else{node.controls=true;node.preload='metadata';node.playsInline=true;node.onplay=()=>{document.querySelectorAll('#detail audio,#detail video').forEach(other=>{if(other!==node)other.pause()});if('mediaSession'in navigator&&'MediaMetadata'in window){navigator.mediaSession.metadata=new MediaMetadata({title:g.title,artist:'10 / 100'});navigator.mediaSession.setActionHandler('play',()=>node.play());navigator.mediaSession.setActionHandler('pause',()=>node.pause())}};if(m.media_type==='video'){const key='10von100-video-'+m.id;node.onloadedmetadata=()=>{const position=Number(localStorage.getItem(key));if(position>0&&position<node.duration-2)node.currentTime=position};node.ontimeupdate=()=>localStorage.setItem(key,String(node.currentTime));node.onended=()=>localStorage.removeItem(key);}}}
+    if(m.media_type==='image' && m.storage_path){
+      const frame=document.createElement('div');
+      frame.className='mediaBlock';
+      ui.detailMedia.append(frame);
+      detailPhotos.add(frame,'content',m.storage_path,m.caption||'Erinnerung',()=>version===detailVersion,firstPhoto);
+      firstPhoto=false;
+      continue;
+    }
+    if(['video','audio'].includes(m.media_type)&&m.storage_path){const src=await signedMedia('content',m.storage_path);if(version!==detailVersion||!partner.read())return;node=document.createElement(m.media_type);node.src=src;{node.controls=true;node.preload='metadata';node.playsInline=true;node.onplay=()=>{document.querySelectorAll('#detail audio,#detail video').forEach(other=>{if(other!==node)other.pause()});if('mediaSession'in navigator&&'MediaMetadata'in window){navigator.mediaSession.metadata=new MediaMetadata({title:g.title,artist:'10 / 100'});navigator.mediaSession.setActionHandler('play',()=>node.play());navigator.mediaSession.setActionHandler('pause',()=>node.pause())}};if(m.media_type==='video'){const key='10von100-video-'+m.id;node.onloadedmetadata=()=>{const position=Number(localStorage.getItem(key));if(position>0&&position<node.duration-2)node.currentTime=position};node.ontimeupdate=()=>localStorage.setItem(key,String(node.currentTime));node.onended=()=>localStorage.removeItem(key);}}}
     else if(m.media_type==='youtube'&&/^[\w-]{11}$/.test(m.youtube_video_id||'')){node=document.createElement('iframe');node.src='https://www.youtube-nocookie.com/embed/'+m.youtube_video_id;node.title='YouTube-Video';node.allowFullscreen=true;}
     else if(m.media_type==='deezer'&&['track','album','playlist'].includes(m.deezer_kind)&&/^\d+$/.test(m.deezer_id||'')){node=document.createElement('iframe');node.className='deezer';node.src='https://widget.deezer.com/widget/dark/'+m.deezer_kind+'/'+m.deezer_id;node.title='Deezer';}
     if(version!==detailVersion)return;if(node){const wrap=document.createElement('div');wrap.className='mediaBlock';wrap.append(node);ui.detailMedia.append(wrap);}
   }catch{if(version!==detailVersion)return;const p=document.createElement('p');p.textContent='Dieses Medium konnte nicht geladen werden. Bitte den Brief erneut öffnen.';ui.detailMedia.append(p);}}
 }
-ui.closeDetail.onclick=()=>{stopDetailMedia();detailVersion++;if('mediaSession'in navigator)navigator.mediaSession.metadata=null;ui.detail.classList.remove('show');ui.detailMedia.replaceChildren()};
+ui.closeDetail.onclick=()=>{detailPhotos.reset();stopDetailMedia();detailVersion++;if('mediaSession'in navigator)navigator.mediaSession.metadata=null;ui.detail.classList.remove('show');ui.detailMedia.replaceChildren()};
 const pages=[...document.querySelectorAll('.page')],nav=[...document.querySelectorAll('.nav button')];nav.forEach(b=>b.onclick=()=>{pages.forEach(p=>p.classList.toggle('on',p.id===b.dataset.p));nav.forEach(n=>n.classList.toggle('sel',n===b));if(b.dataset.p==='year'){loadMoments()};scrollTo({top:0,behavior:'instant'})});
 ui.info.onclick=()=>ui.intro.classList.add('show');ui.close.onclick=()=>{if(gateVerified)ui.intro.classList.remove('show')};ui.begin.onclick=()=>{ui.intro.classList.remove('show');if(!gateVerified)document.getElementById('pinGate').hidden=false;localStorage.introSeen='1'};
 // 10% refers to ten of one hundred years, not to elapsed app-year progress.
@@ -117,9 +178,13 @@ async function visitFromHome(gift){
 }
 
 let momentVersion=0;
-async function loadMoments(){const version=++momentVersion;if(!partner.read()){ui.momentList.textContent='Melde dich hier mit deiner PIN an, um eure Erinnerungen zu sehen.';return;}
+async function loadMoments(){momentPhotos.reset();const version=++momentVersion;if(!partner.read()){ui.momentList.textContent='Melde dich hier mit deiner PIN an, um eure Erinnerungen zu sehen.';return;}
  try{const rows=await partner.request('/rest/v1/year_moments?select=id,caption,moment_date,created_by,moment_photos(id,storage_path)&order=moment_date.desc');if(version!==momentVersion||!partner.read())return;const collageAction=document.querySelector('.collageAction');if(collageAction)collageAction.hidden=!rows.some(row=>(row.moment_photos||[]).length);ui.momentList.replaceChildren();if(!rows.length)ui.momentList.textContent='Euer erster Moment wartet darauf, festgehalten zu werden. ♡';for(const row of rows){const article=document.createElement('article');article.className='card';const date=document.createElement('p');date.textContent=fmt(row.moment_date);const caption=document.createElement('p');caption.textContent=row.caption||'';article.append(date,caption);ui.momentList.append(article);
-  for(const photo of row.moment_photos){try{const src=await signedMedia('moments',photo.storage_path);if(version!==momentVersion||!partner.read())return;const img=document.createElement('img');img.src=src;img.alt=row.caption||'Unser Moment';img.loading='lazy';article.append(img)}catch{const p=document.createElement('p');p.textContent='Foto gerade nicht verfügbar.';article.append(p)}}
+  for(const photo of row.moment_photos){
+    const frame=document.createElement('div');
+    article.append(frame);
+    momentPhotos.add(frame,'moments',photo.storage_path,row.caption||'Unser Moment',()=>version===momentVersion);
+  }
   if(row.created_by===partner.read()?.user?.id){const edit=document.createElement('button');edit.textContent='Text bearbeiten';edit.onclick=async()=>{const text=prompt('Deine Erinnerung',row.caption||'');if(text===null)return;try{await partner.request('/rest/v1/year_moments?id=eq.'+row.id,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({caption:text.slice(0,5000)})});await loadMoments()}catch(e){ui.momentMsg.textContent=e.message}};const remove=document.createElement('button');remove.textContent='Entfernen';remove.onclick=async()=>{if(!confirm('Diesen Moment und seine Fotos entfernen?'))return;try{for(const p of row.moment_photos)await partner.request('/storage/v1/object/moments',{method:'DELETE',body:JSON.stringify({prefixes:[p.storage_path]})});await partner.request('/rest/v1/year_moments?id=eq.'+row.id,{method:'DELETE',headers:{Prefer:'return=minimal'}});await loadMoments()}catch(e){ui.momentMsg.textContent=e.message}};memoryAction(edit,'Text bearbeiten','M15 5l4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z');memoryAction(remove,'Entfernen','M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7');const textRow=document.createElement('div');textRow.style.cssText='display:flex;align-items:flex-start;gap:8px';caption.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere';article.insertBefore(textRow,caption);textRow.append(caption,edit);const footer=document.createElement('div');footer.style.cssText='display:flex;justify-content:flex-end;margin-top:12px';footer.append(remove);article.append(footer);}
  }}catch(e){if(version===momentVersion){ui.momentList.replaceChildren();ui.momentMsg.textContent=e.message}}}
 ui.addMoment.setAttribute('aria-controls','upload');ui.addMoment.setAttribute('aria-expanded','false');ui.upload.setAttribute('role','region');ui.upload.setAttribute('aria-label','Neuen Moment festhalten');ui.upload.tabIndex=-1;ui.upload.style.scrollMarginTop='12px';
