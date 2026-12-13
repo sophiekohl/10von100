@@ -273,11 +273,19 @@ test('Home opens unread surprises, remembers actual views and targets the next l
 
 test('first opening reserves space until a slow portrait is decoded',async({page})=>{
  await mock(page);
+ const portrait=await page.evaluate(()=>{
+   const canvas=document.createElement('canvas');
+   canvas.width=2160;canvas.height=4608;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='purple';ctx.fillRect(0,0,2160,2304);
+   ctx.fillStyle='gold';ctx.fillRect(0,2304,2160,2304);
+   return canvas.toDataURL('image/jpeg').split(',')[1];
+ });
  let release;
  const wait=new Promise(resolve=>{release=resolve});
  await page.route('**/object/sign/content/test.png*',async route=>{
    await wait;
-   await route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="4608"><rect width="100%" height="100%" fill="purple"/></svg>'});
+   await route.fulfill({contentType:'image/jpeg',body:Buffer.from(portrait,'base64')});
  });
  await page.goto('/');await enter(page);
  await page.getByRole('button',{name:'Für dich',exact:true}).click();
