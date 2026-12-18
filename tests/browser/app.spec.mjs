@@ -22,6 +22,7 @@ async function mock(page,{admin=false,uploadFailure=false}={}){await page.clock.
   else if(r.method()==='DELETE'){moments.length=0;result=null;}
   else result=moments;
  }
+ else if(p==='/rest/v1/content_media'&&r.method()==='POST')result=[{...body,id:'saved-media'}];
  else if(p==='/rest/v1/content_items'){
   if(r.method()==='POST'){items.push({...body,id});result=[items.at(-1)];}
   else if(r.method()==='PATCH'){Object.assign(items[0],body);result=null;}
@@ -313,4 +314,41 @@ test('photo recovers from a broken response without reopening',async({page})=>{
  const img=page.locator('#detailMedia img');
  await expect(img).toBeVisible();
  expect(await img.evaluate(n=>n.naturalWidth)).toBe(1);
+});
+
+test('Studio checks individual sizes before writing and keeps the editor intact',async({page})=>{
+ const {calls,items}=await mock(page,{admin:true});
+ await page.addInitScript(s=>sessionStorage.setItem('studioSession',JSON.stringify({...s,expires_at:Math.floor(Date.now()/1000)+3600})),session);
+ await page.goto('/studio/');
+ await expect(page.locator('#studio')).toBeVisible();
+ await page.locator('#title').fill('Test');
+ await page.locator('#body').fill('Unverändert');
+ await page.locator('#date').fill('2030-01-15');
+ await page.locator('#time').fill('09:00');
+ await page.locator('#published').check();
+ // Stub sizes so that the test never needs a large upload.
+ const choose=async sizes=>page.locator('#media').evaluate((input,sizes)=>{
+   const files=sizes.map(size=>{
+     const file=new File(['demo'],'clip.mov',{type:'video/quicktime'});
+     Object.defineProperty(file,'size',{value:size});
+     return file;
+   });
+   Object.defineProperty(input,'files',{value:files,configurable:true});
+   input.dispatchEvent(new Event('change'));
+ },sizes);
+ await choose([30000000,50000001]);
+ await expect(page.locator('#fileWarning')).toContainText('Datei 2');
+ await page.locator('#save').click();
+ await expect(page.locator('#saveMsg')).toContainText('50 MB');
+ expect(calls.filter(c=>c.method!=='GET'&&/content_items|content_media|object/.test(c.p))).toHaveLength(0);
+ await expect(page.locator('#body')).toHaveValue('Unverändert');
+ await expect(page.locator('#published')).toBeChecked();
+ await page.locator('#mediaList').getByText('×',{exact:true}).last().click();
+ await choose([50000000]);
+ await expect(page.locator('#fileWarning')).toBeHidden();
+ await expect(page.locator('#saveMsg')).toBeEmpty();
+ await page.locator('#save').click();
+ await expect(page.locator('#saveMsg')).toContainText('Gespeichert');
+ expect(items).toHaveLength(1);
+ expect(calls.filter(c=>c.method==='POST'&&c.p.includes('/object/content/'))).toHaveLength(2);
 });
