@@ -390,3 +390,9 @@ Verbindlicher aktueller Stand; ältere Abschnitte dokumentieren die damaligen Zw
 - [x] Stabile Bildfläche in Überraschungen und Momenten, vollständige Dekodierung vor Anzeige, automatischer zweiter Versuch und manuelles Nachladen. Das erste Beitragsfoto erhält Vorrang, weitere Bilder laden in der Nähe des sichtbaren Bereichs.
 - [x] 68 mobile Browsertests der App und 32 der Vorschau bestanden, darunter verzögertes Hochformat-JPEG und defekte erste Antwort (49084004302, 49084004319). Pages 49084204902 erfolgreich. Prüfsummen von index.html, partner.js und sw.js live bestätigt.
 - [ ] Erster Aufruf des betroffenen Beitrags auf dem tatsächlichen iPhone.
+
+
+## Studio · Größenprüfung · 18.12.2026 · PR #37
+- [x] Dateigröße bei Auswahl anzeigen und vor Änderungen am Beitrag je Datei maximal 50 MB zulassen. Fehlermeldung mit Dateinummer und Hilfe für Videos. Keine automatische Konvertierung.
+- [x] 70 mobile Browsertests der App und 34 der Vorschau bestanden (50312243095, 50312243017). Größen simuliert, keine privaten Dateien hochgeladen. Prüfsumme der veröffentlichten Studio-Seite bestätigt.
+- [ ] Gegenprobe mit kleinerer Videokopie am iPhone.
